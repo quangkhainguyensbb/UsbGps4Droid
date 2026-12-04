@@ -39,7 +39,8 @@ The current configuration is in [settings.gradle](../settings.gradle),
 3. **Migrate to AndroidX.** Replace Support Library dependencies and imports,
    including preference APIs, while preserving settings and their stored values.
    Use only AndroidX versions that still support API 14 (see below).
-   *Status: done in code; device test pending. See
+   *Status: done in code; the maintainer reports the AndroidX build works on a
+   device. See
    [Step 3 results](#step-3-results).*
 4. **Raise the target SDK level.** compileSdk was already raised in step 2.
    Review Android's behavior changes for each target level, implement the
@@ -209,7 +210,8 @@ AndroidX adds standard manifest entries: `androidx.startup.InitializationProvide
 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. The debug APK grew from about
 3.0 MB to 6.3 MB; the release APK is about 1.4 MB after R8 shrinking.
 
-Still to do on a device, in addition to the
+The maintainer reports that the AndroidX build works on a device; individual
+checklist results were not specified. Still to verify, in addition to the
 [regression checklist](baseline.md#device-verification):
 
 - Settings screens: AndroidX Preference styles differ from Support Library

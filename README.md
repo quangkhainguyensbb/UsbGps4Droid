@@ -79,14 +79,18 @@ The background service will automatically close itself when the USB device is di
 
 ## Building
 
-Requirements: JDK 17 or newer and the Android SDK with platform `android-36` and
-build-tools 36.0.0. Point Gradle to the SDK with `sdk.dir` in `local.properties`
-or the `ANDROID_HOME` environment variable.
+Requirements: Git, JDK 17 or newer and the Android SDK with platform `android-36`
+and build-tools 36.0.0. Build from a Git checkout and point Gradle to the SDK
+with `sdk.dir` in `local.properties` or the `ANDROID_HOME` environment variable.
 
 ```bash
 ./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/
 ./gradlew :app:assembleRelease   # app/build/outputs/apk/release/ (unsigned)
 ```
+
+The APK filename and About screen show the current commit's short revision.
+`-dirty` indicates uncommitted changes, including untracked files. The Android
+package version remains unchanged.
 
 ## Contributing
 

@@ -2,6 +2,14 @@ plugins {
     id 'com.android.application'
 }
 
+def gitRevision = providers.exec {
+    commandLine 'git', 'rev-parse', '--short=12', 'HEAD'
+}.standardOutput.asText.get().trim()
+def gitStatus = providers.exec {
+    commandLine 'git', 'status', '--porcelain'
+}.standardOutput.asText.get().trim()
+def buildRevision = gitRevision + (gitStatus ? '-dirty' : '')
+
 android {
     namespace = 'org.broeuschmeul.android.gps.usb.provider'
     compileSdk = 36
@@ -15,7 +23,7 @@ android {
         versionName = "v2.2.1"
         vectorDrawables.useSupportLibrary = true
 
-        resValue "string", "version_name", versionName
+        resValue "string", "version_name", "${versionName} (${buildRevision})"
     }
 
     buildFeatures {
@@ -46,7 +54,7 @@ android {
 }
 
 base {
-    archivesName = "UsbGps4Droid-${android.defaultConfig.versionName}"
+    archivesName = "UsbGps4Droid-${android.defaultConfig.versionName}-${buildRevision}"
 }
 
 dependencies {

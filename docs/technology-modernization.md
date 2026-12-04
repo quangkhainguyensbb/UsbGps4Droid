@@ -159,9 +159,12 @@ Known warnings:
 - Gradle reports a `Configuration.setVisible` deprecation from AGP itself, not
   from the project's build scripts.
 
-Still to do: install the debug or release APK on a real device and run the
-[regression checklist](baseline.md#device-verification). Pay particular
-attention to the release build, because R8 replaced ProGuard.
+Device check: the maintainer reports that the updated debug build works on a
+Google Pixel. The model, Android version, GPS receiver, and individual
+checklist results were not specified.
+
+Still to do: run the full [regression checklist](baseline.md#device-verification)
+and test the release build, because R8 replaced ProGuard.
 
 ## Validation and documentation
 

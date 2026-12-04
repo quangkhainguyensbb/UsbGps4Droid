@@ -121,6 +121,7 @@
     <string name="about_copyright_2">Copyright (C) 2010-2013 Herbert von Broeuschmeul</string>
     <string name="about_copyright_3">Copyright (C) 2010-2013 BluetoothGPS4Droid Project</string>
     <string name="about_copyright_4">Copyright (C) 2011-2013 UsbGPS4Droid Project</string>
+    <string name="about_contributor">Contributor: Quang Khai Nguyen</string>
     <string name="about_app_desc">Usb GPS for Android is an application
                                     for using an external usb GPS on Android devices.
     </string>

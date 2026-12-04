@@ -613,6 +613,14 @@ public class USBGpsSettingsFragment extends PreferenceFragmentCompat implements
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             addPreferencesFromResource(R.xml.recording_prefs);
+
+            if (USBGpsProviderService.usesScopedStorage()) {
+                Preference directory = findPreference(getString(R.string.pref_trackfile_directory_key));
+                if (directory != null) {
+                    directory.setEnabled(false);
+                    directory.setSummary(R.string.pref_trackfile_directory_summary_scoped);
+                }
+            }
         }
     }
 

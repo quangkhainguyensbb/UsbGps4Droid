@@ -50,6 +50,7 @@ import org.broeuschmeul.android.gps.usb.provider.BuildConfig;
 import org.broeuschmeul.android.gps.usb.provider.R;
 import org.broeuschmeul.android.gps.usb.provider.USBGpsApplication;
 import org.broeuschmeul.android.gps.usb.provider.ui.GpsInfoActivity;
+import org.broeuschmeul.android.gps.usb.provider.util.PendingIntents;
 import org.broeuschmeul.android.gps.usb.provider.util.SuperuserManager;
 
 import android.Manifest;
@@ -852,19 +853,31 @@ public class USBGpsManager {
         notificationManager = (NotificationManager) callingService.getSystemService(Context.NOTIFICATION_SERVICE);
         parser.setLocationManager(locationManager);
 
-        Intent stopIntent = new Intent(USBGpsProviderService.ACTION_STOP_GPS_PROVIDER);
+        USBGpsProviderService.ensureNotificationChannel(appContext);
 
-        PendingIntent stopPendingIntent = PendingIntent.getService(appContext, 0, stopIntent, PendingIntent.FLAG_CANCEL_CURRENT);
+        Intent stopIntent = new Intent(appContext, USBGpsProviderService.class)
+                .setAction(USBGpsProviderService.ACTION_STOP_GPS_PROVIDER);
 
-        connectionProblemNotificationBuilder = new NotificationCompat.Builder(appContext)
+        PendingIntent stopPendingIntent = PendingIntent.getService(
+                appContext,
+                0,
+                stopIntent,
+                PendingIntents.flags(PendingIntent.FLAG_CANCEL_CURRENT, false)
+        );
+
+        connectionProblemNotificationBuilder = new NotificationCompat.Builder(
+                appContext, USBGpsProviderService.NOTIFICATION_CHANNEL_ID)
                 .setContentIntent(stopPendingIntent)
                 .setSmallIcon(R.drawable.ic_stat_notify);
 
 
-        Intent restartIntent = new Intent(USBGpsProviderService.ACTION_START_GPS_PROVIDER);
-        PendingIntent restartPendingIntent = PendingIntent.getService(appContext, 0, restartIntent, PendingIntent.FLAG_CANCEL_CURRENT);
+        Intent restartIntent = new Intent(appContext, USBGpsProviderService.class)
+                .setAction(USBGpsProviderService.ACTION_START_GPS_PROVIDER);
+        PendingIntent restartPendingIntent = PendingIntents.foregroundService(
+                appContext, 0, restartIntent, PendingIntent.FLAG_CANCEL_CURRENT);
 
-        serviceStoppedNotificationBuilder = new NotificationCompat.Builder(appContext)
+        serviceStoppedNotificationBuilder = new NotificationCompat.Builder(
+                appContext, USBGpsProviderService.NOTIFICATION_CHANNEL_ID)
                 .setContentIntent(restartPendingIntent)
                 .setSmallIcon(R.drawable.ic_stat_notify)
                 .setContentTitle(appContext.getString(R.string.service_closed_because_connection_problem_notification_title))
@@ -1035,7 +1048,14 @@ public class USBGpsManager {
                                     if (gpsDev != null) {
                                         debugLog("GPS device: " + gpsDev.getDeviceName());
 
-                                        PendingIntent permissionIntent = PendingIntent.getBroadcast(callingService, 0, new Intent(ACTION_USB_PERMISSION), 0);
+                                        // The system adds the result to this intent, so it must be mutable
+                                        // and, on Android 14+, explicit
+                                        PendingIntent permissionIntent = PendingIntent.getBroadcast(
+                                                callingService,
+                                                0,
+                                                new Intent(ACTION_USB_PERMISSION).setPackage(callingService.getPackageName()),
+                                                PendingIntents.flags(0, true)
+                                        );
                                         UsbDevice device = gpsDev;
 
                                         if (device != null && usbManager.hasPermission(device)) {
@@ -1070,7 +1090,7 @@ public class USBGpsManager {
 
                     if (gpsDev != null) {
                         this.enabled = true;
-                        callingService.registerReceiver(permissionAndDetachReceiver, permissionFilter);
+                        registerUsbReceiver(permissionFilter);
 
                         debugLog("USB GPS manager enabled");
 
@@ -1099,6 +1119,20 @@ public class USBGpsManager {
                 }
         }
         return this.enabled;
+    }
+
+    /**
+     * Android 13+ lets the receiver be marked as not exported (Android 14 requires it);
+     * older versions don't have the flag.
+     */
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private void registerUsbReceiver(IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            callingService.registerReceiver(
+                    permissionAndDetachReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            callingService.registerReceiver(permissionAndDetachReceiver, filter);
+        }
     }
 
     /**
@@ -1203,7 +1237,7 @@ public class USBGpsManager {
                             appContext,
                             0,
                             new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
-                            PendingIntent.FLAG_CANCEL_CURRENT
+                            PendingIntents.flags(PendingIntent.FLAG_CANCEL_CURRENT, false)
                         );
 
                 partialServiceStoppedNotification
@@ -1221,7 +1255,7 @@ public class USBGpsManager {
                         appContext,
                         0,
                         new Intent(callingService, GpsInfoActivity.class),
-                        PendingIntent.FLAG_CANCEL_CURRENT);
+                        PendingIntents.flags(PendingIntent.FLAG_CANCEL_CURRENT, false));
 
                 USBGpsApplication.setLocationNotAsked();
 

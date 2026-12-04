@@ -56,24 +56,43 @@ The application's background service can be set to start when the device turns o
 Currently the service does not automatically start when the GPS device is plugged 
 into the Android device due to more unwanted usb popups.
 
-For now the background service can be manually started with a start service intent.
+For now the background service can be manually started with an intent. The service
+runs as a foreground service, so on Android 8.0+ it must be started with
+`startForegroundService`, and on Android 12+ only from an app that is allowed to start
+foreground services (for example, one that is visible to the user).
 
 ```java
 Intent intent = new Intent();
 intent.setComponent(
-	new Component(
+	new ComponentName(
 		"org.broeuschmeul.android.gps.usb.provider",
 		"org.broeuschmeul.android.gps.usb.provider.driver.USBGpsProviderService"
 	)
-)
-intent.setAction("org.broeuschmeul.android.gps.usb.provider.action.START_GPS_PROVIDER")
+);
+intent.setAction("org.broeuschmeul.android.gps.usb.provider.action.START_GPS_PROVIDER");
+ContextCompat.startForegroundService(context, intent); // startService() before Android 8.0
 ```
 
 Or via a shell command as root.
 
 ```bash
-am startservice -a org.broeuschmeul.android.gps.usb.provider.action.START_GPS_PROVIDER -n org.broeuschmeul.android.gps.usb.provider/.driver.USBGpsProviderService
+am start-foreground-service -a org.broeuschmeul.android.gps.usb.provider.action.START_GPS_PROVIDER -n org.broeuschmeul.android.gps.usb.provider/.driver.USBGpsProviderService
 ```
+
+On Android 7.1 and older, use `am startservice` instead.
+
+### Permissions
+The app asks for the location permission (it provides the USB GPS location to Android) and, on
+Android 13+, for the notification permission (to show the service notification). The service
+keeps working if the notification permission is denied, but its notification is hidden.
+The GPS provider also needs this app to be selected as the mock location app in the developer
+options.
+
+### NMEA recording
+On Android 10 and later the NMEA tracks are saved in the `Downloads/nmea` folder, which you can
+open with any file manager; no storage permission is needed and the directory setting is not used.
+On Android 9 and older the tracks are saved in the configured directory (default `/sdcard/nmea`)
+and the storage permission is requested.
 
 The background service will automatically close itself when the USB device is disconnected for too long.
 

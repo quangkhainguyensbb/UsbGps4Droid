@@ -24,9 +24,22 @@
     <uses-feature android:name="android.hardware.usb.host" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android 12+ only shows the location dialog when both location permissions are requested. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Android 14+ requires one of a few permissions, such as this one, before a
+         connectedDevice foreground service can start. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- NMEA recording uses the Downloads folder (MediaStore) on Android 10+. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.ACCESS_SUPERUSER" />
     <uses-permission
         android:name="android.permission.ACCESS_MOCK_LOCATION"
@@ -36,6 +49,7 @@
     <application
         android:allowBackup="true"
         android:allowClearUserData="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -44,6 +58,7 @@
         <receiver
             android:name=".driver.USBGpsProviderService$BootReceiver"
             android:enabled="true"
+            android:exported="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -52,6 +67,7 @@
 
         <activity
             android:name=".ui.GpsInfoActivity"
+            android:exported="true"
             android:label="@string/info_activity_title"
             android:launchMode="singleTask">
             <intent-filter android:label="@string/app_name">
@@ -63,11 +79,13 @@
         <service
             android:name=".driver.USBGpsProviderService"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            android:foregroundServiceType="connectedDevice">
         </service>
 
         <activity
             android:name=".ui.SettingsActivity"
+            android:exported="false"
             android:label="@string/title_activity_settings">
         </activity>
     </application>

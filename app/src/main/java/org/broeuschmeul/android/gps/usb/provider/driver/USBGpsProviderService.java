@@ -26,6 +26,8 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -39,17 +41,23 @@ import android.app.PendingIntent;
 import android.app.Service;
 
 import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
+import android.provider.MediaStore;
 import androidx.preference.PreferenceManager;
 import androidx.core.content.ContextCompat;
 import android.util.Log;
@@ -60,6 +68,9 @@ import org.broeuschmeul.android.gps.usb.provider.BuildConfig;
 import org.broeuschmeul.android.gps.usb.provider.R;
 import org.broeuschmeul.android.gps.usb.provider.ui.GpsInfoActivity;
 import org.broeuschmeul.android.gps.usb.provider.ui.USBGpsSettingsFragment;
+import org.broeuschmeul.android.gps.usb.provider.util.PendingIntents;
+
+import androidx.annotation.RequiresApi;
 
 /**
  * A Service used to replace Android internal GPS with a USB GPS and/or write GPS NMEA data in a File.
@@ -117,16 +128,56 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
     public static final String PREF_SIRF_ENABLE_NMEA = "enableNMEA";
     public static final String PREF_SIRF_ENABLE_STATIC_NAVIGATION = "enableStaticNavigation";
 
-    private static final String NOTIFICATION_CHANNEL_ID = "service_notification";
+    public static final String NOTIFICATION_CHANNEL_ID = "service_notification";
+
+    /**
+     * Directory, inside Downloads, where NMEA tracks are saved on Android 10+
+     */
+    private static final String TRACK_DIRECTORY = "nmea";
 
     private USBGpsManager gpsManager = null;
     private PrintWriter writer;
-    private File trackFile;
+    private String trackName;
     private boolean preludeWritten = false;
 
     private boolean debugToasts = false;
 
     private NotificationManager notificationManager;
+
+    /**
+     * Creates the notification channel used by all of the app's notifications (Android 8.0+).
+     */
+    public static void ensureNotificationChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager manager =
+                    (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            manager.createNotificationChannel(
+                    new NotificationChannel(
+                            NOTIFICATION_CHANNEL_ID,
+                            context.getString(R.string.app_name),
+                            NotificationManager.IMPORTANCE_HIGH
+                    )
+            );
+        }
+    }
+
+    /**
+     * Starts the GPS provider. The service moves itself to the foreground, so Android 8.0+
+     * requires it to be started as a foreground service.
+     */
+    public static void startGpsProvider(Context context) {
+        ContextCompat.startForegroundService(
+                context,
+                new Intent(context, USBGpsProviderService.class).setAction(ACTION_START_GPS_PROVIDER)
+        );
+    }
+
+    /**
+     * Android 10+ saves NMEA tracks through MediaStore, which needs no storage permission.
+     */
+    public static boolean usesScopedStorage() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+    }
 
     /**
      * Will start the service if set so in settings when the device boots
@@ -140,14 +191,19 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
 
             if (intent.getAction().equals(Intent.ACTION_BOOT_COMPLETED) &&
                     sharedPreferences.getBoolean(PREF_START_ON_BOOT, false))  {
+                // Keeps the receiver alive until the delayed start has happened
+                final PendingResult pendingResult = goAsync();
                 new Handler(context.getMainLooper()).postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        if (BuildConfig.DEBUG) Log.d(LOG_TAG, "Boot start");
-                        context.startService(
-                                new Intent(context, USBGpsProviderService.class)
-                                        .setAction(ACTION_START_GPS_PROVIDER)
-                        );
+                        try {
+                            if (BuildConfig.DEBUG) Log.d(LOG_TAG, "Boot start");
+                            startGpsProvider(context);
+                        } catch (RuntimeException e) {
+                            Log.e(LOG_TAG, "Unable to start the GPS provider on boot", e);
+                        } finally {
+                            pendingResult.finish();
+                        }
                     }
                 }, 2000);
             }
@@ -182,6 +238,15 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
         log("prefs device addr: " + vendorId + " - " + productId);
 
         if (ACTION_START_GPS_PROVIDER.equals(intent.getAction())) {
+            // The service was started as a foreground service, so it has to enter the
+            // foreground immediately, even if it stops itself afterwards.
+            if (!startInForeground()) {
+                edit.putBoolean(PREF_START_GPS_PROVIDER, false);
+                edit.apply();
+                stopSelf();
+                return Service.START_NOT_STICKY;
+            }
+
             if (gpsManager == null) {
                 String mockProvider = LocationManager.GPS_PROVIDER;
                 if (!sharedPreferences.getBoolean(PREF_REPLACE_STD_GPS, true)) {
@@ -198,45 +263,12 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
                 if (enabled) {
                     gpsManager.enableMockLocationProvider(mockProvider);
 
-                    PendingIntent launchIntent =
-                            PendingIntent.getActivity(
-                                    this,
-                                    0,
-                                    new Intent(this, GpsInfoActivity.class),
-                                    PendingIntent.FLAG_CANCEL_CURRENT
-                            );
-
                     sharedPreferences
                             .edit()
                             .putInt(
                                     getString(R.string.pref_disable_reason_key), 0
                             )
                             .apply();
-
-                    NotificationCompat.Builder builder;
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        notificationManager.createNotificationChannel(
-                                new NotificationChannel(
-                                        NOTIFICATION_CHANNEL_ID,
-                                        getString(R.string.app_name),
-                                        NotificationManager.IMPORTANCE_HIGH
-                                )
-                        );
-                        builder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID);
-                    } else {
-                        builder = new NotificationCompat.Builder(this, "");
-                    }
-
-                    Notification notification = builder
-                            .setContentIntent(launchIntent)
-                            .setSmallIcon(R.drawable.ic_stat_notify)
-                            .setAutoCancel(true)
-                            .setContentTitle(getString(R.string.foreground_service_started_notification_title))
-                            .setContentText(getString(R.string.foreground_gps_provider_started_notification))
-                            .build();
-
-                    startForeground(R.string.foreground_gps_provider_started_notification, notification);
 
                     showToast(R.string.msg_gps_provider_started);
 
@@ -250,8 +282,7 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
             } else {
                 // We received a start intent even though it's already running so restart
                 stopSelf();
-                startService(new Intent(this, USBGpsProviderService.class)
-                        .setAction(intent.getAction()));
+                startGpsProvider(this);
             }
 
         } else if (ACTION_START_TRACK_RECORDING.equals(intent.getAction())) {
@@ -316,6 +347,49 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
     }
 
     /**
+     * Shows the ongoing notification and moves the service to the foreground.
+     *
+     * @return false if Android refused to start the foreground service
+     */
+    private boolean startInForeground() {
+        ensureNotificationChannel(this);
+
+        PendingIntent launchIntent =
+                PendingIntent.getActivity(
+                        this,
+                        0,
+                        new Intent(this, GpsInfoActivity.class),
+                        PendingIntents.flags(PendingIntent.FLAG_CANCEL_CURRENT, false)
+                );
+
+        Notification notification =
+                new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+                        .setContentIntent(launchIntent)
+                        .setSmallIcon(R.drawable.ic_stat_notify)
+                        .setAutoCancel(true)
+                        .setContentTitle(getString(R.string.foreground_service_started_notification_title))
+                        .setContentText(getString(R.string.foreground_gps_provider_started_notification))
+                        .build();
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                        R.string.foreground_gps_provider_started_notification,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                );
+            } else {
+                startForeground(R.string.foreground_gps_provider_started_notification, notification);
+            }
+            return true;
+
+        } catch (IllegalStateException | SecurityException e) {
+            Log.e(LOG_TAG, "Unable to start the foreground service", e);
+            return false;
+        }
+    }
+
+    /**
      * Checks if the applications has the given runtime permission
      */
     private boolean hasPermission(String perm) {
@@ -328,9 +402,9 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
     private void startTracking() {
         SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
         SharedPreferences.Editor edit = sharedPreferences.edit();
-        if (trackFile == null) {
+        if (trackName == null) {
             if (gpsManager != null) {
-                if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                if (usesScopedStorage() || hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
                     beginTrack();
                     gpsManager.addNmeaListener(this);
                     if (!sharedPreferences.getBoolean(PREF_TRACK_RECORDING, false)) {
@@ -374,30 +448,60 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
         SimpleDateFormat fmt = new SimpleDateFormat("_yyyy-MM-dd_HH-mm-ss'.nmea'");
 
         SharedPreferences sharedPreferences = PreferenceManager.getDefaultSharedPreferences(this);
-        String trackDirName = sharedPreferences.getString(PREF_TRACK_FILE_DIR, this.getString(R.string.defaultTrackFileDirectory));
         String trackFilePrefix = sharedPreferences.getString(PREF_TRACK_FILE_PREFIX, this.getString(R.string.defaultTrackFilePrefix));
-        trackFile = new File(trackDirName, trackFilePrefix + fmt.format(new Date()));
-        log("Writing the prelude of the NMEA file: " + trackFile.getAbsolutePath());
-        File trackDir = trackFile.getParentFile();
+        String fileName = trackFilePrefix + fmt.format(new Date());
+
         try {
-            if ((!trackDir.mkdirs()) && (!trackDir.isDirectory())) {
-                Log.e(LOG_TAG, "Error while creating parent dir of NMEA file: " + trackDir.getAbsolutePath());
+            if (usesScopedStorage()) {
+                writer = openDownloadsWriter(fileName);
+                trackName = Environment.DIRECTORY_DOWNLOADS + "/" + TRACK_DIRECTORY + "/" + fileName;
+
+            } else {
+                String trackDirName = sharedPreferences.getString(PREF_TRACK_FILE_DIR, this.getString(R.string.defaultTrackFileDirectory));
+                File trackFile = new File(trackDirName, fileName);
+                log("Writing the prelude of the NMEA file: " + trackFile.getAbsolutePath());
+                File trackDir = trackFile.getParentFile();
+                if ((!trackDir.mkdirs()) && (!trackDir.isDirectory())) {
+                    Log.e(LOG_TAG, "Error while creating parent dir of NMEA file: " + trackDir.getAbsolutePath());
+                }
+                writer = new PrintWriter(new BufferedWriter(new FileWriter(trackFile)));
+                trackName = trackFile.getAbsolutePath();
             }
-            writer = new PrintWriter(new BufferedWriter(new FileWriter(trackFile)));
             preludeWritten = true;
-        } catch (IOException e) {
-            Log.e(LOG_TAG, "Error while writing the prelude of the NMEA file: " + trackFile.getAbsolutePath(), e);
+
+        } catch (IOException | RuntimeException e) {
+            Log.e(LOG_TAG, "Error while writing the prelude of the NMEA file: " + fileName, e);
             // there was an error while writing the prelude of the NMEA file, stopping the service...
             stopSelf();
         }
     }
 
+    /**
+     * Creates the track in Downloads/nmea; Android 10+ needs no storage permission for this.
+     */
+    @RequiresApi(api = Build.VERSION_CODES.Q)
+    private PrintWriter openDownloadsWriter(String fileName) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+        // A generic type keeps MediaStore from appending a different extension to the name
+        values.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + TRACK_DIRECTORY);
+
+        ContentResolver resolver = getContentResolver();
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        OutputStream out = uri == null ? null : resolver.openOutputStream(uri);
+        if (out == null) {
+            throw new IOException("Unable to create " + fileName + " in Downloads");
+        }
+        return new PrintWriter(new BufferedWriter(new OutputStreamWriter(out)));
+    }
+
     private void endTrack() {
-        if (trackFile != null && writer != null) {
-            log("Ending the NMEA file: " + trackFile.getAbsolutePath());
+        if (trackName != null && writer != null) {
+            log("Ending the NMEA file: " + trackName);
             preludeWritten = false;
             writer.close();
-            trackFile = null;
+            trackName = null;
         }
     }
 
@@ -406,7 +510,7 @@ public class USBGpsProviderService extends Service implements USBGpsManager.Nmea
             beginTrack();
         }
         log("Adding data in the NMEA file: " + data);
-        if (trackFile != null && writer != null) {
+        if (trackName != null && writer != null) {
             writer.print(data);
         }
     }

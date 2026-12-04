@@ -10,6 +10,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import androidx.preference.PreferenceManager;
@@ -18,12 +19,17 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.fragment.app.FragmentManager;
 import androidx.preference.PreferenceFragmentCompat;
 import android.view.MenuItem;
 
 import org.broeuschmeul.android.gps.usb.provider.USBGpsApplication;
 import org.broeuschmeul.android.gps.usb.provider.R;
 import org.broeuschmeul.android.gps.usb.provider.driver.USBGpsProviderService;
+
+import java.util.ArrayList;
 
 /**
  * Created by freshollie on 15/05/17.
@@ -73,13 +79,66 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
                 !USBGpsApplication.wasLocationAsked()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 USBGpsApplication.setLocationAsked();
-                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
-                        LOCATION_REQUEST);
+                requestPermissions(getRuntimePermissions(), LOCATION_REQUEST);
             }
         }
 
         lastDaynightSetting = getDaynightSetting();
 
+        // The back button, and the up button, pop the nested settings screens
+        getSupportFragmentManager().addOnBackStackChangedListener(
+                new FragmentManager.OnBackStackChangedListener() {
+                    @Override
+                    public void onBackStackChanged() {
+                        ActionBar actionBar = getSupportActionBar();
+                        if (actionBar != null) {
+                            actionBar.setDisplayHomeAsUpEnabled(
+                                    homeAsUp ||
+                                            getSupportFragmentManager().getBackStackEntryCount() > 0
+                            );
+                        }
+                    }
+                });
+    }
+
+    @Override
+    protected void onPostCreate(Bundle savedInstanceState) {
+        super.onPostCreate(savedInstanceState);
+        // The subclasses have set their content view by now
+        setupSystemBars();
+    }
+
+    /**
+     * Android 15+ draws the app behind the system bars, so the icons of the bars need to
+     * contrast with the window background.
+     */
+    private void setupSystemBars() {
+        if (Build.VERSION.SDK_INT >= 35) {
+            boolean night = (getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            WindowInsetsControllerCompat controller =
+                    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            controller.setAppearanceLightStatusBars(!night);
+            controller.setAppearanceLightNavigationBars(!night);
+        }
+    }
+
+    /**
+     * Android 12+ only shows the location dialog if the approximate location is requested
+     * together with the precise one. Android 13+ also needs the notification permission to
+     * show the service notification.
+     */
+    private String[] getRuntimePermissions() {
+        ArrayList<String> permissions = new ArrayList<>();
+        permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+
+        return permissions.toArray(new String[0]);
     }
 
     private boolean getDaynightSetting() {
@@ -210,14 +269,14 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
     public void onRequestPermissionsResult(int requestCode,
                                            @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
         if (requestCode == LOCATION_REQUEST) {
-            if (hasPermission(permissions[0])) {
+            if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
                 if (tryingToStart) {
                     tryingToStart = false;
 
-                    Intent serviceIntent = new Intent(this, USBGpsProviderService.class);
-                    serviceIntent.setAction(USBGpsProviderService.ACTION_START_GPS_PROVIDER);
-                    startService(serviceIntent);
+                    USBGpsProviderService.startGpsProvider(this);
                 }
 
             } else {
@@ -235,7 +294,7 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
             }
 
         } else if (requestCode == STORAGE_REQUEST) {
-            if (hasPermission(permissions[0])) {
+            if (hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
                 Intent serviceIntent = new Intent(this, USBGpsProviderService.class);
                 serviceIntent.setAction(USBGpsProviderService.ACTION_START_TRACK_RECORDING);
                 startService(serviceIntent);
@@ -284,9 +343,7 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
                     // If we have location permission then we can start the service
                     if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
                         if (!isServiceRunning()) {
-                            Intent serviceIntent = new Intent(this, USBGpsProviderService.class);
-                            serviceIntent.setAction(USBGpsProviderService.ACTION_START_GPS_PROVIDER);
-                            startService(serviceIntent);
+                            USBGpsProviderService.startGpsProvider(this);
                         }
 
 
@@ -294,8 +351,7 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
                         // Other wise we need to request for the permission
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             tryingToStart = true;
-                            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
-                                    LOCATION_REQUEST);
+                            requestPermissions(getRuntimePermissions(), LOCATION_REQUEST);
                         }
                     }
 
@@ -316,7 +372,8 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
                 boolean val = sharedPreferences.getBoolean(key, false);
 
                 if (val) {
-                    if (!hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                    if (!USBGpsProviderService.usesScopedStorage() &&
+                            !hasPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
                                     STORAGE_REQUEST);
@@ -372,25 +429,10 @@ public abstract class USBGpsBaseActivity extends AppCompatActivity implements
 
 
     @Override
-    public void onBackPressed() {
-        // this if statement is necessary to navigate through nested and main fragments
-        if (getFragmentManager().getBackStackEntryCount() == 0) {
-            super.onBackPressed();
-        } else {
-            ActionBar actionBar = getSupportActionBar();
-            if (actionBar != null) {
-                actionBar.setDisplayHomeAsUpEnabled(homeAsUp);
-            }
-            getFragmentManager().popBackStack();
-        }
-    }
-
-    @Override
     public boolean onOptionsItemSelected(MenuItem menuItem) {
-        switch (menuItem.getItemId()) {
-            case android.R.id.home:
-                onBackPressed();
-                return true;
+        if (menuItem.getItemId() == android.R.id.home) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return true;
         }
         return (super.onOptionsItemSelected(menuItem));
     }

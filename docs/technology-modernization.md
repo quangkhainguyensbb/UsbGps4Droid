@@ -16,7 +16,7 @@ update this document as decisions are made.
 | Java source/target | Default (8) | **17** (step 2) | Done. |
 | Android libraries | Support Library 27 | **AndroidX** (step 3) | Done; versions pinned for API 14. |
 | compileSdk | 27 | **36** (step 2) | Done. |
-| targetSdk | 27 | 27 | Raise (step 4). |
+| targetSdk | 27 | **36** (step 4) | Done; Google Play requires 36 from 2026-08-31. |
 | Minimum SDK | 14 | 14 | **Decided: keep 14 (Android 4.0).** See [Minimum SDK decision](#minimum-sdk-decision). |
 
 The current configuration is in [settings.gradle](../settings.gradle),
@@ -44,13 +44,11 @@ The current configuration is in [settings.gradle](../settings.gradle),
    [Step 3 results](#step-3-results).*
 4. **Raise the target SDK level.** compileSdk was already raised in step 2.
    Review Android's behavior changes for each target level, implement the
-   necessary adaptations, and test them on
-   representative Android versions. Because the minimum SDK stays at 14, guard
-   newer APIs with `Build.VERSION.SDK_INT` checks (for example,
-   `PendingIntent.FLAG_IMMUTABLE` needs API 23, `startForegroundService` needs
-   API 26, and the notification permission applies from API 33). Remove the
-   temporary `ExpiredTargetSdkVersion` lint override in
-   [app/build.gradle](../app/build.gradle).
+   necessary adaptations, and test them on representative Android versions.
+   Because the minimum SDK stays at 14, guard newer APIs with
+   `Build.VERSION.SDK_INT` checks.
+   *Status: done in code; device test pending. See
+   [Step 4 results](#step-4-results).*
 5. **Strengthen validation.** Add focused NMEA parser tests and consider an
    automated CI build. Migrating Java to Kotlin is optional and separate from
    the tooling upgrade.
@@ -144,9 +142,8 @@ Changes:
 - Release builds now use R8 instead of ProGuard, with
   `proguard-android-optimize.txt`, because AGP 9 no longer supports
   `proguard-android.txt`. The project's `-dontobfuscate` rule still applies.
-- Temporarily downgraded the lint check `ExpiredTargetSdkVersion` to a warning.
-  It is fatal for release builds with targetSdk 27; remove the override in
-  step 4.
+- Temporarily downgraded the lint check `ExpiredTargetSdkVersion` to a warning,
+  because it is fatal for release builds with targetSdk 27 (removed in step 4).
 
 Verification with `aapt2` and `dexdump`: the debug and release APKs have the
 same package name, version (`v2.2.1`, 199), min/target SDK (14/27),
@@ -157,8 +154,8 @@ no `invoke-custom` or `invoke-polymorphic` instructions.
 
 Known warnings:
 
-- Lint reports six `UnspecifiedImmutableFlag` warnings for `PendingIntent`
-  calls; these are addressed in step 4.
+- Lint reported six `UnspecifiedImmutableFlag` warnings for `PendingIntent`
+  calls; these were addressed in step 4.
 - Gradle reports a `Configuration.setVisible` deprecation from AGP itself, not
   from the project's build scripts.
 
@@ -221,6 +218,99 @@ checklist results were not specified. Still to verify, in addition to the
 - Existing settings: upgrade over the previous build and confirm settings,
   including the selected USB device, are kept.
 - Day/night theme switching.
+
+## Step 4 results
+
+Completed in code on 2026-12-04. `targetSdk` is now 36 (Android 16), which
+Google Play requires for updates from 2026-08-31; `minSdk` stays 14. Both
+`./gradlew :app:assembleDebug` and `./gradlew :app:assembleRelease` succeed, and
+the temporary `ExpiredTargetSdkVersion` lint override is removed.
+
+Decisions:
+
+- **Foreground service type `connectedDevice`.** A `location` service cannot be
+  started from the background (for example at boot) without the background
+  location permission, which would break start on boot. `connectedDevice` fits a
+  USB device and is not restricted at boot. Android 14+ requires one of a few
+  permissions before it can start; `CHANGE_NETWORK_STATE` (a normal permission)
+  is declared for that, so the service does not depend on the USB permission
+  having been granted first.
+- **NMEA recording** uses MediaStore (`Downloads/nmea`) on Android 10+, because
+  `/sdcard/nmea` is not writable under scoped storage. Android 9 and older keep
+  the configured directory and the storage permission. The directory setting is
+  disabled on Android 10+.
+
+Changes:
+
+- **Manifest:** added `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE`,
+  `CHANGE_NETWORK_STATE`, `POST_NOTIFICATIONS` and `ACCESS_COARSE_LOCATION`
+  (Android 12+ ignores a request for only the precise location). Storage
+  permissions are limited to Android 9 and older (`maxSdkVersion="28"`). The
+  service declares its type, the launcher activity and boot receiver are
+  explicitly exported, and `dataExtractionRules` mirrors the existing backup
+  rules (Android 12+).
+- **Foreground service start:** the start action is sent with
+  `USBGpsProviderService.startGpsProvider()` (`startForegroundService` on
+  Android 8+), from the activity, the boot receiver (now using `goAsync`, with
+  failures logged instead of crashing), and the service's own restart. The
+  service calls `startForeground()` first, so it never misses the system's
+  deadline even when it stops itself right after (for example, without mock
+  location permission). External callers must use `startForegroundService` (see
+  the README).
+- **Notifications:** one channel is created for all notifications. The
+  "service stopped" and "connection problem" notifications previously had no
+  channel and could not show on Android 8+. Their stop and restart actions
+  used implicit intents that no component handles; they are explicit now, and
+  restart uses a foreground-service PendingIntent.
+- **PendingIntents:** all have an explicit mutability flag through the new
+  `PendingIntents` helper. The USB permission request uses a mutable,
+  package-scoped intent, as Android 12 and 14 require.
+- **USB receiver:** registered as not exported on Android 13+.
+- **Permissions:** the location request includes the approximate location, and
+  Android 13+ also asks for the notification permission in the same request. The
+  result is checked by permission instead of by position, and the missing
+  `super.onRequestPermissionsResult` call is added.
+- **Back navigation:** Android 16 enables predictive back by default, which
+  stops calling `onBackPressed()`. The override (which also used the wrong
+  fragment manager) is replaced by the fragment back stack and the activity's
+  back dispatcher; the up arrow now follows the back stack.
+- **Edge-to-edge (Android 15+):** AppCompat's action bar layout already applies
+  the system bar insets, so only the status and navigation bar icons are
+  adjusted to contrast with the window background.
+
+Not changed: the service stays exported without a permission, because the
+README documents starting it from other apps and root shells (lint reports this
+as a warning). The mock-location provider code (`addTestProvider` and related
+calls in `NmeaParser`) was not changed; it still compiles against API 36 but
+has not been run on Android 14 or newer.
+
+Verification: both APKs have targetSdk 36, minSdk 14, the
+`connectedDevice` service type and explicit export flags. Full lint
+(`./gradlew :app:lintDebug`) still reports 11 errors that are older than this
+step and do not affect `assemble`: 8 `MissingConstraints` in the info layouts,
+`ProtectedPermissions` for `ACCESS_MOCK_LOCATION`, and 2 `WrongConstant` for
+the `Criteria` constants in `NmeaParser` (same values as the new constants).
+There is no emulator in this environment, so none of the runtime behavior
+below has been run.
+
+To verify on a device, in addition to the
+[regression checklist](baseline.md#device-verification):
+
+- Android 14 or newer: start the provider and check there is no crash and the
+  notification appears (`SecurityException` or
+  `ForegroundServiceStartNotAllowedException` show up in logcat otherwise).
+- Start on boot with the setting enabled, on Android 12 or newer.
+- First start: location and notification permission dialogs, including choosing
+  only the approximate location or denying notifications.
+- USB permission request when a GPS is plugged in, and unplugging it.
+- The "service stopped" notification (for example with mock location disabled)
+  appears, and tapping it opens the right screen or restarts the service.
+- NMEA recording: the `.nmea` file appears in Downloads/nmea (the extension is
+  not changed) and contains data after the recording is stopped.
+- Back button and the up arrow in the nested settings screens, and the status
+  bar icons in light and dark mode on Android 15 or newer.
+- On an old device (Android 4.x to 9), at least start the provider and record
+  a track.
 
 ## Validation and documentation
 

@@ -17,9 +17,11 @@ UsbGps4Droid is a Java Android app that reads NMEA data from a USB GPS receiver 
 - Build the debug app with `./gradlew :app:assembleDebug` and the release app with `./gradlew :app:assembleRelease`.
 - Run local unit tests with `./gradlew :app:testDebugUnitTest` when tests are present.
 - Building requires Git, a Git checkout, JDK 17 or newer and an Android SDK with platform `android-36` and build-tools 36.0.0, configured via `sdk.dir` in the git-ignored `local.properties` or `ANDROID_HOME`.
-- The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, compileSdk 36, targetSdk 27, minimum SDK 14, Java 17 source/target, and AndroidX. AndroidX versions are pinned to the last releases supporting API 14; do not upgrade them past that. Follow `docs/technology-modernization.md` for further toolchain changes.
+- The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, compileSdk 36, targetSdk 36, minimum SDK 14, Java 17 source/target, and AndroidX. AndroidX versions are pinned to the last releases supporting API 14; do not upgrade them past that. Follow `docs/technology-modernization.md` for further toolchain changes.
 - Java 17 language features are desugared for API 14, but newer Java library APIs (for example `java.time` or streams) are unavailable on old Android versions; avoid them or guard them with `Build.VERSION.SDK_INT` checks.
 - Resource IDs (`R.id.*`) are not compile-time constants; use `if`/`else` instead of `switch` on them.
+- The GPS provider is a foreground service of type `connectedDevice`. Start it with `USBGpsProviderService.startGpsProvider()` (never `startService()` for the start action); the service calls `startForeground()` before anything else. Use the shared notification channel (`USBGpsProviderService.ensureNotificationChannel()`), and create PendingIntents with the `PendingIntents` helper (immutable by default, explicit intents). Register receivers with an exported flag on Android 13+.
+- NMEA tracks are saved with MediaStore in `Downloads/nmea` on Android 10+, and with the configured directory and storage permission on Android 9 and older.
 
 ## Working guidelines
 

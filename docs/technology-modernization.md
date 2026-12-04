@@ -14,7 +14,7 @@ update this document as decisions are made.
 | Repositories | JCenter and Google | **Google and Maven Central**, declared in `settings.gradle` (step 2) | Done. |
 | Dependencies | `compile` configuration | **`implementation`** (step 2) | Done. |
 | Java source/target | Default (8) | **17** (step 2) | Done. |
-| Android libraries | Support Library 27 | Support Library 27 | Migrate to AndroidX (step 3). |
+| Android libraries | Support Library 27 | **AndroidX** (step 3) | Done; versions pinned for API 14. |
 | compileSdk | 27 | **36** (step 2) | Done. |
 | targetSdk | 27 | 27 | Raise (step 4). |
 | Minimum SDK | 14 | 14 | **Decided: keep 14 (Android 4.0).** See [Minimum SDK decision](#minimum-sdk-decision). |
@@ -39,6 +39,8 @@ The current configuration is in [settings.gradle](../settings.gradle),
 3. **Migrate to AndroidX.** Replace Support Library dependencies and imports,
    including preference APIs, while preserving settings and their stored values.
    Use only AndroidX versions that still support API 14 (see below).
+   *Status: done in code; device test pending. See
+   [Step 3 results](#step-3-results).*
 4. **Raise the target SDK level.** compileSdk was already raised in step 2.
    Review Android's behavior changes for each target level, implement the
    necessary adaptations, and test them on
@@ -165,6 +167,58 @@ checklist results were not specified.
 
 Still to do: run the full [regression checklist](baseline.md#device-verification)
 and test the release build, because R8 replaced ProGuard.
+
+## Step 3 results
+
+Completed in code on 2026-12-04. Both `./gradlew :app:assembleDebug` and
+`./gradlew :app:assembleRelease` succeed.
+
+Dependency mapping (all versions support minSdk 14):
+
+| Support Library 27.0.2 | AndroidX |
+| --- | --- |
+| `appcompat-v7` | `androidx.appcompat:appcompat:1.6.1` |
+| `design` | `com.google.android.material:material:1.11.0` |
+| `preference-v14` | `androidx.preference:preference:1.2.1` |
+| `support-vector-drawable` | `androidx.vectordrawable:vectordrawable:1.1.0` |
+| `cardview-v7` | `androidx.cardview:cardview:1.0.0` |
+| `constraint-layout:1.0.2` | `androidx.constraintlayout:constraintlayout:2.1.4` |
+
+Changes:
+
+- Replaced Support Library imports in Java and class names in layouts
+  (`ConstraintLayout`, `Guideline`, `CardView`, `SwitchCompat`, and
+  `CoordinatorLayout`) with their AndroidX equivalents.
+- Replaced the framework `android.preference.PreferenceManager` with
+  `androidx.preference.PreferenceManager`. Both read the same default
+  preferences file (`<package>_preferences`), so stored settings are kept.
+- Changed the preference theme from `PreferenceThemeOverlay.v14.Material` to
+  `PreferenceThemeOverlay`. In AndroidX Preference 1.2, the old name is an
+  empty alias of the new one, so the result is identical.
+- Replaced the deprecated `AppCompatDelegate.MODE_NIGHT_AUTO` with
+  `MODE_NIGHT_AUTO_TIME`, which has the same value and behavior.
+- Kept Material Components for `CoordinatorLayout` and the
+  `appbar_scrolling_view_behavior` string used by the settings layout.
+
+Verification: no `com.android.support` artifacts remain in the resolved
+dependencies, and all resolved libraries support API 14 (the manifest merge
+fails otherwise). Both APKs keep min/target SDK 14/27 and app permissions,
+and contain a single dex file in format `035` without newer instructions.
+AndroidX adds standard manifest entries: `androidx.startup.InitializationProvider`,
+`androidx.profileinstaller.ProfileInstallReceiver`, and the internal
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. The debug APK grew from about
+3.0 MB to 6.3 MB; the release APK is about 1.4 MB after R8 shrinking.
+
+Still to do on a device, in addition to the
+[regression checklist](baseline.md#device-verification):
+
+- Settings screens: AndroidX Preference styles differ from Support Library
+  27, so check layout and spacing, especially icon indentation.
+- GPS info screen: ConstraintLayout 2.x can lay out some constraints
+  differently from 1.0.2; check portrait, landscape, and the two-panel layout.
+- Existing settings: upgrade over the previous build and confirm settings,
+  including the selected USB device, are kept.
+- Day/night theme switching.
 
 ## Validation and documentation
 

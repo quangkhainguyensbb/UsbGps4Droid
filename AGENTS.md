@@ -14,9 +14,12 @@ UsbGps4Droid is a Java Android app that reads NMEA data from a USB GPS receiver 
 
 ## Build and tests
 
-- Build the debug app with `./gradlew :app:assembleDebug`.
+- Build the debug app with `./gradlew :app:assembleDebug` and the release app with `./gradlew :app:assembleRelease`.
 - Run local unit tests with `./gradlew :app:testDebugUnitTest` when tests are present.
-- The project uses Gradle 4.1, Android Gradle Plugin 3.0.1, compile/target SDK 27, minimum SDK 14, and Android Support Libraries. Preserve compatibility with this toolchain unless modernization is explicitly requested.
+- Building requires JDK 17 or newer and an Android SDK with platform `android-36` and build-tools 36.0.0, configured via `sdk.dir` in the git-ignored `local.properties` or `ANDROID_HOME`.
+- The project uses Gradle 9.9.3, Android Gradle Plugin 9.5.3, compileSdk 36, targetSdk 27, minimum SDK 14, Java 17 source/target, and Android Support Libraries. Follow `docs/technology-modernization.md` for further toolchain changes.
+- Java 17 language features are desugared for API 14, but newer Java library APIs (for example `java.time` or streams) are unavailable on old Android versions; avoid them or guard them with `Build.VERSION.SDK_INT` checks.
+- Resource IDs (`R.id.*`) are not compile-time constants; use `if`/`else` instead of `switch` on them.
 
 ## Working guidelines
 
@@ -24,4 +27,6 @@ UsbGps4Droid is a Java Android app that reads NMEA data from a USB GPS receiver 
 - Check the manifest and settings/preferences when changing permissions, service startup, or user-configurable behavior.
 - Keep user-facing text in Android string resources and follow the existing Java and Android resource conventions.
 - Avoid adding dependencies or changing Gradle/plugin versions for unrelated work.
+- Keep the minimum SDK at 14 (Android 4.0). Use only library versions that support API 14, and guard newer Android APIs with `Build.VERSION.SDK_INT` checks.
+- Track the toolchain modernization in `docs/technology-modernization.md` and `docs/baseline.md`.
 - For every code change, review the relevant documentation and keep it up to date; update it whenever behavior, setup, supported devices, configuration, or project structure changes.

@@ -77,6 +77,17 @@ am startservice -a org.broeuschmeul.android.gps.usb.provider.action.START_GPS_PR
 
 The background service will automatically close itself when the USB device is disconnected for too long.
 
+## Building
+
+Requirements: JDK 17 or newer and the Android SDK with platform `android-36` and
+build-tools 36.0.0. Point Gradle to the SDK with `sdk.dir` in `local.properties`
+or the `ANDROID_HOME` environment variable.
+
+```bash
+./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease   # app/build/outputs/apk/release/ (unsigned)
+```
+
 ## Contributing
 
 Any contributions welcome. Please fork this repository and create a pull request notifying your changes and why.

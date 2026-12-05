@@ -111,6 +111,10 @@ The APK filename and About screen show the current commit's short revision.
 `-dirty` indicates uncommitted changes, including untracked files. The Android
 package version remains unchanged.
 
+GitHub Actions builds a debug APK on pushes and pull requests. To start a build
+manually, select **Actions > Android build > Run workflow** on GitHub. Download
+the APK from the completed run's **Artifacts** section.
+
 ## Contributing
 
 Any contributions welcome. Please fork this repository and create a pull request notifying your changes and why.

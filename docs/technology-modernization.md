@@ -49,9 +49,10 @@ The current configuration is in [settings.gradle](../settings.gradle),
    `Build.VERSION.SDK_INT` checks.
    *Status: done in code; device test pending. See
    [Step 4 results](#step-4-results).*
-5. **Strengthen validation.** Add focused NMEA parser tests and consider an
-   automated CI build. Migrating Java to Kotlin is optional and separate from
-   the tooling upgrade.
+5. **Strengthen validation.** Focused NMEA parser and SiRF utility tests run in
+   the automated CI build. Expand regression tests and complete the device
+   checks below. Migrating Java to Kotlin is optional and separate from the
+   tooling upgrade.
 
 Choose exact versions when the work starts, using the Android and Gradle
 compatibility requirements and any applicable app-store requirements.
@@ -315,7 +316,7 @@ To verify on a device, in addition to the
 ## Validation and documentation
 
 Build with `./gradlew :app:assembleDebug` and run
-`./gradlew :app:testDebugUnitTest` when applicable. Test USB device selection
+`./gradlew :app:testDebugUnitTest`. Test USB device selection
 and permissions, connection and disconnection, foreground service and boot
 startup, mock location delivery, NMEA display and recording, and SiRF
 configuration on actual hardware. Unit tests alone cannot validate those

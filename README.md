@@ -105,15 +105,17 @@ with `sdk.dir` in `local.properties` or the `ANDROID_HOME` environment variable.
 ```bash
 ./gradlew :app:assembleDebug     # app/build/outputs/apk/debug/
 ./gradlew :app:assembleRelease   # app/build/outputs/apk/release/ (unsigned)
+./gradlew :app:testDebugUnitTest # local unit tests
 ```
 
 The APK filename and About screen show the current commit's short revision.
 `-dirty` indicates uncommitted changes, including untracked files. The Android
 package version remains unchanged.
 
-GitHub Actions builds a debug APK on pushes and pull requests. To start a build
-manually, select **Actions > Android build > Run workflow** on GitHub. Download
-the APK from the completed run's **Artifacts** section.
+GitHub Actions runs the unit tests and builds a debug APK on pushes and pull
+requests. To start a build manually, select **Actions > Android build > Run
+workflow** on GitHub. Download the APK from the completed run's **Artifacts**
+section.
 
 ## Contributing
 

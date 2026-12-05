@@ -15,10 +15,11 @@ builds the debug APK. Add Android lint and consider checking the release build.
 
 ## 3. Reduce large classes gradually
 
-`USBGpsManager` combines USB connection handling, mock location provider
-behavior, and receiver configuration. After adding regression tests, extract
-cohesive responsibilities in small steps while preserving device selection,
-service lifecycle, and existing behavior.
+SiRF configuration sequencing is now separated from `USBGpsManager` into
+[`SirfConfiguration`](../app/src/main/java/org/broeuschmeul/android/gps/usb/provider/driver/SirfConfiguration.java)
+and covered by regression tests. Continue extracting cohesive responsibilities
+in small steps while preserving device selection, service lifecycle, and
+existing behavior.
 
 ## 4. Complete device validation
 

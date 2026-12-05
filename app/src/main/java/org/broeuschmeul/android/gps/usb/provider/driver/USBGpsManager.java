@@ -800,6 +800,23 @@ public class USBGpsManager {
     private SharedPreferences sharedPreferences;
     private ConnectedGps connectedGps;
     private int disableReason = 0;
+    private final SirfConfiguration sirfConfiguration = new SirfConfiguration(
+            new SirfConfiguration.Commands() {
+                @Override
+                public void sendNmea(int resourceId) {
+                    sendNmeaCommand(callingService.getString(resourceId));
+                }
+
+                @Override
+                public void setNmeaMode(boolean enabled) {
+                    enableNMEA(enabled);
+                }
+
+                @Override
+                public void setStaticNavigation(boolean enabled) {
+                    enableStaticNavigation(enabled);
+                }
+            });
 
     private NotificationCompat.Builder connectionProblemNotificationBuilder;
     private NotificationCompat.Builder serviceStoppedNotificationBuilder;
@@ -1606,70 +1623,6 @@ public class USBGpsManager {
         SystemClock.sleep(400);
     }
 
-    private void enableNmeaGGA(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gga_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gga_off));
-        }
-    }
-
-    private void enableNmeaGLL(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gll_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gll_off));
-        }
-    }
-
-    private void enableNmeaGSA(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gsa_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gsa_off));
-        }
-    }
-
-    private void enableNmeaGSV(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gsv_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gsv_off));
-        }
-    }
-
-    private void enableNmeaRMC(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_rmc_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_rmc_off));
-        }
-    }
-
-    private void enableNmeaVTG(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_vtg_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_vtg_off));
-        }
-    }
-
-    private void enableNmeaZDA(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_zda_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_zda_off));
-        }
-    }
-
-    private void enableSBAS(boolean enable) {
-        if (enable) {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_sbas_on));
-        } else {
-            this.sendNmeaCommand(callingService.getString(R.string.sirf_nmea_sbas_off));
-        }
-    }
-
     public void enableSirfConfig(final Bundle extra) {
         debugLog("spooling SiRF config: " + extra);
         if (isEnabled()) {
@@ -1682,35 +1635,7 @@ public class USBGpsManager {
                     }
                     if (isEnabled() && (connected) && (connectedGps != null) && (connectedGps.isReady())) {
                         debugLog("init SiRF config: " + extra);
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_GGA)) {
-                            enableNmeaGGA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GGA, true));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_RMC)) {
-                            enableNmeaRMC(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_RMC, true));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_GLL)) {
-                            enableNmeaGLL(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GLL, false));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_VTG)) {
-                            enableNmeaVTG(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_VTG, false));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_GSA)) {
-                            enableNmeaGSA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GSA, false));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_GSV)) {
-                            enableNmeaGSV(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GSV, false));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_ZDA)) {
-                            enableNmeaZDA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_ZDA, false));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_STATIC_NAVIGATION)) {
-                            enableStaticNavigation(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_STATIC_NAVIGATION, false));
-                        } else if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_NMEA)) {
-                            enableNMEA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_NMEA, true));
-                        }
-                        if (extra.containsKey(USBGpsProviderService.PREF_SIRF_ENABLE_SBAS)) {
-                            enableSBAS(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_SBAS, true));
-                        }
+                        sirfConfiguration.apply(extra);
                         debugLog("initialized SiRF config: " + extra);
                     }
                 }
@@ -1730,37 +1655,7 @@ public class USBGpsManager {
                     }
                     if (isEnabled() && (connected) && (connectedGps != null) && (connectedGps.isReady())) {
                         debugLog("init SiRF config: " + extra);
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_GLL)) {
-                            enableNmeaGLL(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GLL, false));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_VTG)) {
-                            enableNmeaVTG(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_VTG, false));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_GSA)) {
-                            enableNmeaGSA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GSA, false));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_GSV)) {
-                            enableNmeaGSV(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GSV, false));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_ZDA)) {
-                            enableNmeaZDA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_ZDA, false));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_STATIC_NAVIGATION)) {
-                            enableStaticNavigation(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_STATIC_NAVIGATION, false));
-                        } else if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_NMEA)) {
-                            enableNMEA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_NMEA, true));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_SBAS)) {
-                            enableSBAS(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_SBAS, true));
-                        }
-                        sendNmeaCommand(callingService.getString(R.string.sirf_nmea_gga_on));
-                        sendNmeaCommand(callingService.getString(R.string.sirf_nmea_rmc_on));
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_GGA)) {
-                            enableNmeaGGA(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_GGA, true));
-                        }
-                        if (extra.contains(USBGpsProviderService.PREF_SIRF_ENABLE_RMC)) {
-                            enableNmeaRMC(extra.getBoolean(USBGpsProviderService.PREF_SIRF_ENABLE_RMC, true));
-                        }
+                        sirfConfiguration.apply(extra);
                     }
                 }
             });

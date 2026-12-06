@@ -8,6 +8,10 @@ import androidx.preference.PreferenceManager;
 import androidx.appcompat.app.AppCompatDelegate;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import org.broeuschmeul.android.gps.nmea.util.NmeaParser;
 
 /**
  * Created by freshollie on 15/05/17.
@@ -20,6 +24,7 @@ public class USBGpsApplication extends Application {
 
     private final ArrayList<ServiceDataListener> serviceDataListeners = new ArrayList<>();
     private Location lastLocation;
+    private volatile List<NmeaParser.Satellite> satellitesInView = Collections.emptyList();
     private ArrayList<String> logLines = new ArrayList<>();
 
     private Handler mainHandler;
@@ -73,6 +78,14 @@ public class USBGpsApplication extends Application {
 
     public Location getLastLocation() {
         return lastLocation;
+    }
+
+    public List<NmeaParser.Satellite> getSatellitesInView() {
+        return satellitesInView;
+    }
+
+    public void updateSatellitesInView(List<NmeaParser.Satellite> satellites) {
+        satellitesInView = Collections.unmodifiableList(new ArrayList<>(satellites));
     }
 
     public void registerServiceDataListener(ServiceDataListener listener) {

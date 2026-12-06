@@ -23,7 +23,15 @@ package org.broeuschmeul.android.gps.nmea.util;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -59,6 +67,124 @@ public class NmeaParser {
 
     public static final String SATELLITE_KEY = "satellites";
     public static final String SYSTEM_TIME_FIX = "system_time_fix";
+
+    public static final class Satellite {
+        private final String talkerId;
+        private final int id;
+        private final Integer systemId;
+        private final Integer elevationDegrees;
+        private final Integer azimuthDegrees;
+        private final Integer signalStrengthDbHz;
+        private final Integer signalId;
+        private final Boolean usedInFix;
+
+        private Satellite(
+                String talkerId,
+                int id,
+                Integer systemId,
+                Integer elevationDegrees,
+                Integer azimuthDegrees,
+                Integer signalStrengthDbHz,
+                Integer signalId,
+                Boolean usedInFix) {
+            this.talkerId = talkerId;
+            this.id = id;
+            this.systemId = systemId;
+            this.elevationDegrees = elevationDegrees;
+            this.azimuthDegrees = azimuthDegrees;
+            this.signalStrengthDbHz = signalStrengthDbHz;
+            this.signalId = signalId;
+            this.usedInFix = usedInFix;
+        }
+
+        public String getTalkerId() {
+            return talkerId;
+        }
+
+        public int getId() {
+            return id;
+        }
+
+        /** Returns the NMEA system ID, or null when it cannot be identified. */
+        public Integer getSystemId() {
+            return systemId;
+        }
+
+        public Integer getElevationDegrees() {
+            return elevationDegrees;
+        }
+
+        public Integer getAzimuthDegrees() {
+            return azimuthDegrees;
+        }
+
+        /** Returns the signal-to-noise ratio in dB-Hz, or null if it was not reported. */
+        public Integer getSignalStrengthDbHz() {
+            return signalStrengthDbHz;
+        }
+
+        public Integer getSignalId() {
+            return signalId;
+        }
+
+        /** Returns null until a matching GSA sentence reports satellite usage. */
+        public Boolean getUsedInFix() {
+            return usedInFix;
+        }
+    }
+
+    private static final class SatelliteObservation {
+        private final String talkerId;
+        private final int id;
+        private final Integer systemId;
+        private final Integer elevationDegrees;
+        private final Integer azimuthDegrees;
+        private final Integer signalStrengthDbHz;
+        private final Integer signalId;
+
+        private SatelliteObservation(
+                String talkerId,
+                int id,
+                Integer systemId,
+                Integer elevationDegrees,
+                Integer azimuthDegrees,
+                Integer signalStrengthDbHz,
+                Integer signalId) {
+            this.talkerId = talkerId;
+            this.id = id;
+            this.systemId = systemId;
+            this.elevationDegrees = elevationDegrees;
+            this.azimuthDegrees = azimuthDegrees;
+            this.signalStrengthDbHz = signalStrengthDbHz;
+            this.signalId = signalId;
+        }
+    }
+
+    private static final class GsvSequence {
+        private final int totalMessages;
+        private final Map<Integer, ArrayList<SatelliteObservation>> messages = new HashMap<>();
+
+        private GsvSequence(int totalMessages) {
+            this.totalMessages = totalMessages;
+        }
+    }
+
+    private static final class GsaUsage {
+        private final String talkerId;
+        private final Integer systemId;
+        private final Set<Integer> satelliteIds;
+
+        private GsaUsage(String talkerId, Integer systemId, Set<Integer> satelliteIds) {
+            this.talkerId = talkerId;
+            this.systemId = systemId;
+            this.satelliteIds = satelliteIds;
+        }
+    }
+
+    private final Object satelliteDataLock = new Object();
+    private final Map<String, GsvSequence> gsvSequences = new HashMap<>();
+    private final Map<String, SatelliteObservation> satellitesInView = new HashMap<>();
+    private final Map<String, GsaUsage> satelliteUsage = new HashMap<>();
 
     private Context appContext;
 
@@ -593,40 +719,11 @@ public class NmeaParser {
                             break;
                         }
                         case "GSA": {
-                        /*  $GPGSA,A,3,04,05,,09,12,,,24,,,,,2.5,1.3,2.1*39
-
-                            Where:
-                                 GSA      Satellite status
-                                 A        Auto selection of 2D or 3D fix (M = manual)
-                                 3        3D fix - values include: 1 = no fix
-                                                                   2 = 2D fix
-                                                                   3 = 3D fix
-                                 04,05... PRNs of satellites used for fix (space for 12)
-                                 2.5      PDOP (Position dilution of precision)
-                                 1.3      Horizontal dilution of precision (HDOP)
-                                 2.1      Vertical dilution of precision (VDOP)
-                                 *39      the checksum data, always begins with *
-                         */
-                            // mode : A Auto selection of 2D or 3D fix / M = manual
-                            String mode = splitter.next();
-
-                            // fix type  : 1 - no fix / 2 - 2D / 3 - 3D
-                            String fixType = splitter.next();
-
-                            // discard PRNs of satellites used for fix (space for 12)
-                            for (int i = 0; ((i < 12) && (!"1".equals(fixType))); i++) {
-                                splitter.next();
-                            }
-
-                            // Position dilution of precision (float)
-                            String pdop = splitter.next();
-
-                            // Horizontal dilution of precision (float)
-                            String hdop = splitter.next();
-
-                            // Vertical dilution of precision (float)
-                            String vdop = splitter.next();
-
+                            updateGsaData(sentence.split(",", -1));
+                            break;
+                        }
+                        case "GSV": {
+                            updateGsvData(sentence.split(",", -1));
                             break;
                         }
                         case "VTG": {
@@ -721,6 +818,247 @@ public class NmeaParser {
         hasRMC = false;
         fixTime = null;
         return null;
+    }
+
+    /**
+     * Returns the latest complete GSV satellite set as an immutable snapshot.
+     * A satellite's optional measurements are null when the receiver omitted them.
+     */
+    public List<Satellite> getSatellitesInView() {
+        synchronized (satelliteDataLock) {
+            ArrayList<Satellite> result = new ArrayList<>();
+            for (SatelliteObservation observation : satellitesInView.values()) {
+                result.add(new Satellite(
+                        observation.talkerId,
+                        observation.id,
+                        observation.systemId,
+                        observation.elevationDegrees,
+                        observation.azimuthDegrees,
+                        observation.signalStrengthDbHz,
+                        observation.signalId,
+                        getUsedInFix(observation)
+                ));
+            }
+            Collections.sort(result, new Comparator<Satellite>() {
+                @Override
+                public int compare(Satellite left, Satellite right) {
+                    int talkerComparison = left.talkerId.compareTo(right.talkerId);
+                    if (talkerComparison != 0) {
+                        return talkerComparison;
+                    }
+                    if (left.id != right.id) {
+                        return left.id < right.id ? -1 : 1;
+                    }
+                    int leftSignal = left.signalId == null ? -1 : left.signalId;
+                    int rightSignal = right.signalId == null ? -1 : right.signalId;
+                    if (leftSignal == rightSignal) {
+                        return 0;
+                    }
+                    return leftSignal < rightSignal ? -1 : 1;
+                }
+            });
+            return Collections.unmodifiableList(result);
+        }
+    }
+
+    private void updateGsaData(String[] fields) {
+        if (fields.length < 3 || fields[0].length() < 5) {
+            return;
+        }
+
+        Integer fixType = parseInteger(fields[2]);
+        if (fixType == null || fixType < 1 || fixType > 3) {
+            return;
+        }
+
+        String talkerId = fields[0].substring(0, 2);
+        Integer systemId = fields.length > 18 ? parseInteger(fields[18]) : null;
+        Set<Integer> satelliteIds = new HashSet<>();
+        if (fixType != 1) {
+            for (int i = 3; i < 15 && i < fields.length; i++) {
+                Integer satelliteId = parseInteger(fields[i]);
+                if (satelliteId != null && satelliteId > 0) {
+                    satelliteIds.add(satelliteId);
+                }
+            }
+        }
+
+        String usageKey = talkerId + ":" + (systemId == null ? "" : systemId);
+        synchronized (satelliteDataLock) {
+            satelliteUsage.put(usageKey, new GsaUsage(talkerId, systemId, satelliteIds));
+        }
+    }
+
+    private void updateGsvData(String[] fields) {
+        if (fields.length < 4 || fields[0].length() < 5) {
+            return;
+        }
+
+        Integer totalMessages = parseInteger(fields[1]);
+        Integer messageNumber = parseInteger(fields[2]);
+        Integer signalId = null;
+        int satelliteFieldsEnd = fields.length;
+        if ((fields.length - 4) % 4 == 1) {
+            satelliteFieldsEnd--;
+            signalId = parseInteger(fields[satelliteFieldsEnd]);
+        }
+
+        if (totalMessages == null || totalMessages < 1
+                || messageNumber == null || messageNumber < 1
+                || messageNumber > totalMessages) {
+            return;
+        }
+
+        String talkerId = fields[0].substring(0, 2);
+        ArrayList<SatelliteObservation> observations = new ArrayList<>();
+        for (int i = 4; i + 3 < satelliteFieldsEnd; i += 4) {
+            Integer satelliteId = parseInteger(fields[i]);
+            if (satelliteId == null || satelliteId < 1) {
+                continue;
+            }
+
+            Integer elevation = parseBoundedInteger(fields[i + 1], 0, 90);
+            Integer azimuth = parseBoundedInteger(fields[i + 2], 0, 359);
+            Integer signalStrength = parseBoundedInteger(fields[i + 3], 0, 99);
+            observations.add(new SatelliteObservation(
+                    talkerId,
+                    satelliteId,
+                    getSystemIdForTalker(talkerId, satelliteId),
+                    elevation,
+                    azimuth,
+                    signalStrength,
+                    signalId
+            ));
+        }
+
+        String sequenceKey = talkerId + ":" + (signalId == null ? "" : signalId);
+        synchronized (satelliteDataLock) {
+            GsvSequence sequence = gsvSequences.get(sequenceKey);
+            if (sequence == null || sequence.totalMessages != totalMessages
+                    || (messageNumber == 1 && sequence.messages.containsKey(1))) {
+                sequence = new GsvSequence(totalMessages);
+                gsvSequences.put(sequenceKey, sequence);
+            }
+            sequence.messages.put(messageNumber, observations);
+
+            if (sequence.messages.size() == sequence.totalMessages) {
+                for (int page = 1; page <= sequence.totalMessages; page++) {
+                    if (!sequence.messages.containsKey(page)) {
+                        return;
+                    }
+                }
+
+                String satellitePrefix = sequenceKey + ":";
+                ArrayList<String> oldKeys = new ArrayList<>();
+                for (String key : satellitesInView.keySet()) {
+                    if (key.startsWith(satellitePrefix)) {
+                        oldKeys.add(key);
+                    }
+                }
+                for (String key : oldKeys) {
+                    satellitesInView.remove(key);
+                }
+
+                for (int page = 1; page <= sequence.totalMessages; page++) {
+                    for (SatelliteObservation observation : sequence.messages.get(page)) {
+                        satellitesInView.put(
+                                satellitePrefix + observation.id,
+                                observation
+                        );
+                    }
+                }
+                gsvSequences.remove(sequenceKey);
+            }
+        }
+    }
+
+    private Boolean getUsedInFix(SatelliteObservation observation) {
+        boolean hasUsageData = false;
+        for (GsaUsage usage : satelliteUsage.values()) {
+            if (!matchesGsaUsage(observation, usage)) {
+                continue;
+            }
+            hasUsageData = true;
+            if (usage.satelliteIds.contains(observation.id)) {
+                return true;
+            }
+        }
+        return hasUsageData ? Boolean.FALSE : null;
+    }
+
+    private static boolean matchesGsaUsage(
+            SatelliteObservation observation,
+            GsaUsage usage) {
+        boolean sameTalker = observation.talkerId.equals(usage.talkerId);
+        boolean multiGnssTalker = "GN".equals(observation.talkerId)
+                || "GN".equals(usage.talkerId);
+        if (!sameTalker && !multiGnssTalker) {
+            return false;
+        }
+        if (usage.systemId != null) {
+            return observation.systemId != null
+                    && usage.systemId.equals(observation.systemId);
+        }
+        return sameTalker;
+    }
+
+    private static Integer getSystemIdForTalker(String talkerId, int satelliteId) {
+        if ("GP".equals(talkerId)) {
+            return 1;
+        }
+        if ("GL".equals(talkerId)) {
+            return 2;
+        }
+        if ("GA".equals(talkerId)) {
+            return 3;
+        }
+        if ("GB".equals(talkerId) || "BD".equals(talkerId)) {
+            return 4;
+        }
+        if ("GQ".equals(talkerId)) {
+            return 5;
+        }
+        if ("GI".equals(talkerId)) {
+            return 6;
+        }
+        if (!"GN".equals(talkerId)) {
+            return null;
+        }
+        if (satelliteId >= 1 && satelliteId <= 32) {
+            return 1;
+        }
+        if (satelliteId >= 65 && satelliteId <= 96) {
+            return 2;
+        }
+        if (satelliteId >= 193 && satelliteId <= 200) {
+            return 5;
+        }
+        if (satelliteId >= 203 && satelliteId <= 237) {
+            return 4;
+        }
+        if (satelliteId >= 301 && satelliteId <= 336) {
+            return 3;
+        }
+        if (satelliteId >= 401 && satelliteId <= 414) {
+            return 6;
+        }
+        return null;
+    }
+
+    private static Integer parseBoundedInteger(String value, int minimum, int maximum) {
+        Integer parsed = parseInteger(value);
+        return parsed != null && parsed >= minimum && parsed <= maximum ? parsed : null;
+    }
+
+    private static Integer parseInteger(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(value.trim());
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     public double parseNmeaLatitude(String lat, String orientation) {

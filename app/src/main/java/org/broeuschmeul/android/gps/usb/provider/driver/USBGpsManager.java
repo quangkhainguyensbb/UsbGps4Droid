@@ -1531,6 +1531,15 @@ public class USBGpsManager {
                 res = true;
                 log("notifying NMEA sentence: " + recognizedSentence);
 
+                if (recognizedSentence.startsWith("$") && recognizedSentence.length() >= 6) {
+                    String sentenceType = recognizedSentence.substring(3, 6);
+                    if ("GSA".equals(sentenceType) || "GSV".equals(sentenceType)) {
+                        ((USBGpsApplication) appContext).updateSatellitesInView(
+                                parser.getSatellitesInView()
+                        );
+                    }
+                }
+
                 ((USBGpsApplication) appContext).notifyNewSentence(
                         recognizedSentence.replaceAll("(\\r|\\n)", "")
                 );

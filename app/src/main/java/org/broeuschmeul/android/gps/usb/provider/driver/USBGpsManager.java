@@ -1283,6 +1283,9 @@ public class USBGpsManager {
             callingService.unregisterReceiver(permissionAndDetachReceiver);
 
             enabled = false;
+            ((USBGpsApplication) appContext).updateSatellitesInView(
+                    Collections.<NmeaParser.Satellite>emptyList()
+            );
             connectionAndReadingPool.shutdown();
 
             Runnable closeAndShutdown = new Runnable() {

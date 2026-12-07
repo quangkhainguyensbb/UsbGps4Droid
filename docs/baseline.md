@@ -95,6 +95,7 @@ record the device model, Android version, and GPS receiver used:
 | Disconnection | Service stops after the device is disconnected for too long |
 | Start on boot | Service starts after reboot when enabled |
 | GPS info screen | Readings and NMEA log update live |
+| Sky view | Satellites, used-in-fix markers and signal bars update live; cleared when the service stops |
 | NMEA recording | `.nmea` files are written to Downloads/nmea on Android 10+ or the configured directory on Android 9 and older |
 | SiRF configuration | Settings are sent to a SiRF device |
 | Time sync (root) | Device time is set from GPS time |

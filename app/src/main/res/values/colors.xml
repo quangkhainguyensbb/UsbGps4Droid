@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Constellation colours of the sky view; readable on light and dark backgrounds. -->
+    <color name="sky_view_gps">#43A047</color>
+    <color name="sky_view_glonass">#E53935</color>
+    <color name="sky_view_galileo">#1E88E5</color>
+    <color name="sky_view_beidou">#FB8C00</color>
+    <color name="sky_view_qzss">#8E24AA</color>
+    <color name="sky_view_navic">#00897B</color>
+    <color name="sky_view_unknown">#9E9E9E</color>
+</resources>

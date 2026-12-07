@@ -194,10 +194,10 @@ public class GpsInfoActivity extends USBGpsBaseActivity implements
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        if (!isDoublePanel()) {
-            MenuInflater inflater = getMenuInflater();
-            inflater.inflate(R.menu.menu_main, menu);
-        }
+        MenuInflater inflater = getMenuInflater();
+        inflater.inflate(R.menu.menu_main, menu);
+        // The settings are already shown next to the info in the double panel layout
+        menu.findItem(R.id.action_settings).setVisible(!isDoublePanel());
         return true;
     }
 
@@ -205,6 +205,9 @@ public class GpsInfoActivity extends USBGpsBaseActivity implements
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.action_settings) {
             startActivity(new Intent(this, SettingsActivity.class));
+            return true;
+        } else if (item.getItemId() == R.id.action_sky_view) {
+            startActivity(new Intent(this, SkyViewActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);

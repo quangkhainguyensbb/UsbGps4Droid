@@ -2,6 +2,12 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_sky_view"
+        android:title="@string/sky_view_title"
+        android:icon="@drawable/ic_action_sky_view"
+        app:showAsAction="ifRoom"
+        />
+    <item
         android:id="@+id/action_settings"
         android:title="@string/settings_button_title"
         android:icon="@drawable/ic_action_settings"

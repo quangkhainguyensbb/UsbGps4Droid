@@ -89,6 +89,12 @@
             android:exported="false"
             android:label="@string/title_activity_settings">
         </activity>
+
+        <activity
+            android:name=".ui.SkyViewActivity"
+            android:exported="false"
+            android:label="@string/sky_view_title">
+        </activity>
     </application>
 
 </manifest>

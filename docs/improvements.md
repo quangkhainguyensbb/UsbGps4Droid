@@ -14,6 +14,9 @@ following work remains open, in suggested priority order.
 - The hardcoded service label and decorative-logo accessibility warnings were
   fixed. See the [lint warning review](technology-modernization.md#lint-warning-review)
   for remaining warnings.
+- A sky view screen (menu of the GPS info screen) draws the reported satellites
+  on a polar plot with signal-strength bars, using custom Canvas views that
+  work on API 14.
 
 ## 1. Complete device validation
 
@@ -21,9 +24,16 @@ Run the device checks in the
 [technology modernization plan](technology-modernization.md#validation-and-documentation)
 on both old and current Android versions, using a USB GPS receiver. In
 particular, verify permissions, service startup, disconnection, mock location,
-recording, and SiRF configuration. Preserve support for Android 4.0 (API 14).
+recording, SiRF configuration, and the sky view in portrait, landscape, and dark
+mode. Preserve support for Android 4.0 (API 14).
 
-## 2. Continue incremental maintenance
+## 2. Extend the sky view
+
+Possible follow-ups: show the DOP values (the GSA parser currently reads only
+the fix type and satellite IDs), add constellation filters, and optionally
+rotate the plot with the device compass.
+
+## 3. Continue incremental maintenance
 
 Review the remaining lint warnings, expand regression tests when behavior
 changes, and extract further cohesive responsibilities from large classes in

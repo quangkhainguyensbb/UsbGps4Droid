@@ -24,6 +24,27 @@
     <string name="app_name">UsbGps</string>
     <string name="enable_usbgps_service">Enable usbgps service</string>
 
+    <string name="sky_view_title">Sky view</string>
+    <string name="sky_view_service_stopped">Start the USB GPS to see the satellites</string>
+    <string name="sky_view_no_satellites">No satellites in view yet</string>
+    <plurals name="sky_view_summary">
+        <item quantity="one">%1$d satellite in view, %2$d used in fix</item>
+        <item quantity="other">%1$d satellites in view, %2$d used in fix</item>
+    </plurals>
+    <string name="sky_view_legend_used">Filled: used in fix · Faded: no signal</string>
+    <string name="sky_view_signal_title">Signal strength (dB-Hz)</string>
+    <string name="sky_view_north">N</string>
+    <string name="sky_view_east">E</string>
+    <string name="sky_view_south">S</string>
+    <string name="sky_view_west">W</string>
+    <string name="sky_view_system_gps">GPS</string>
+    <string name="sky_view_system_glonass">GLONASS</string>
+    <string name="sky_view_system_galileo">Galileo</string>
+    <string name="sky_view_system_beidou">BeiDou</string>
+    <string name="sky_view_system_qzss">QZSS</string>
+    <string name="sky_view_system_navic">NavIC</string>
+    <string name="sky_view_system_unknown">Other</string>
+
     <string name="pref_start_gps_title">Start/Stop GPS</string>
     <string name="pref_start_gps_summary_off">Usb GPS is off</string>
     <string name="pref_start_gps_summary_on">Usb GPS is on</string>

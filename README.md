@@ -24,6 +24,7 @@ tested as working with [GlobalSat BU-353-S4](http://usglobalsat.com/p-688-bu-353
 - Ability to pick which USB device is the GPS
 - Automatic start on reboot
 - User interface with readings from the USB GPS and a log showing NMEA data coming from the GPS
+- Sky view showing the satellites in view per constellation, which are used in the fix, and their signal strengths
 - Abilty to sync android device time with GPS time (Requires root)
 - Support for any SiRF USB GPS device
 

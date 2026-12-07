@@ -7,7 +7,7 @@ UsbGps4Droid is a Java Android app that reads NMEA data from a USB GPS receiver 
 ## Project structure
 
 - `app/src/main/java/org/broeuschmeul/android/gps/usb/provider/driver/`: USB GPS manager and background provider service.
-- `app/src/main/java/org/broeuschmeul/android/gps/usb/provider/ui/`: GPS status and settings screens.
+- `app/src/main/java/org/broeuschmeul/android/gps/usb/provider/ui/`: GPS status, sky view (custom Canvas views), and settings screens.
 - `app/src/main/java/org/broeuschmeul/android/gps/nmea/` and `.../sirf/`: NMEA parsing and SiRF utilities.
 - `app/src/main/res/`: Android layouts, preferences, strings, and other resources.
 - `app/src/main/AndroidManifest.xml`: activities, service, boot receiver, USB-host feature, and permissions.

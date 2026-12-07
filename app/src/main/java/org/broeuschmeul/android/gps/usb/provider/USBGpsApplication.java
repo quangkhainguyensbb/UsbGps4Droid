@@ -23,6 +23,7 @@ public class USBGpsApplication extends Application {
     private int LOG_SIZE = 100;
 
     private final ArrayList<ServiceDataListener> serviceDataListeners = new ArrayList<>();
+    private final ArrayList<SatelliteListener> satelliteListeners = new ArrayList<>();
     private Location lastLocation;
     private volatile List<NmeaParser.Satellite> satellitesInView = Collections.emptyList();
     private ArrayList<String> logLines = new ArrayList<>();
@@ -36,6 +37,10 @@ public class USBGpsApplication extends Application {
     public interface ServiceDataListener {
         void onNewSentence(String sentence);
         void onLocationNotified(Location location);
+    }
+
+    public interface SatelliteListener {
+        void onSatellitesUpdated(List<NmeaParser.Satellite> satellites);
     }
 
     private void setupDaynightMode() {
@@ -85,7 +90,26 @@ public class USBGpsApplication extends Application {
     }
 
     public void updateSatellitesInView(List<NmeaParser.Satellite> satellites) {
-        satellitesInView = Collections.unmodifiableList(new ArrayList<>(satellites));
+        final List<NmeaParser.Satellite> snapshot =
+                Collections.unmodifiableList(new ArrayList<>(satellites));
+        satellitesInView = snapshot;
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                // Listeners are only changed on the main thread; a copy allows unregistering here
+                for (SatelliteListener listener : new ArrayList<>(satelliteListeners)) {
+                    listener.onSatellitesUpdated(snapshot);
+                }
+            }
+        });
+    }
+
+    public void registerSatelliteListener(SatelliteListener listener) {
+        satelliteListeners.add(listener);
+    }
+
+    public void unregisterSatelliteListener(SatelliteListener listener) {
+        satelliteListeners.remove(listener);
     }
 
     public void registerServiceDataListener(ServiceDataListener listener) {

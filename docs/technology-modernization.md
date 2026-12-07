@@ -282,17 +282,20 @@ Changes:
 Not changed: the service stays exported without a permission, because the
 README documents starting it from other apps and root shells (lint reports this
 as a warning). The mock-location provider code (`addTestProvider` and related
-calls in `NmeaParser`) was not changed; it still compiles against API 36 but
-has not been run on Android 14 or newer.
+calls in `NmeaParser`) compiles against API 36 but has not been run on Android
+14 or newer.
 
 Verification: both APKs have targetSdk 36, minSdk 14, the
 `connectedDevice` service type and explicit export flags. Full lint
-(`./gradlew :app:lintDebug`) still reports 11 errors that are older than this
-step and do not affect `assemble`: 8 `MissingConstraints` in the info layouts,
-`ProtectedPermissions` for `ACCESS_MOCK_LOCATION`, and 2 `WrongConstant` for
-the `Criteria` constants in `NmeaParser` (same values as the new constants).
-There is no emulator in this environment, so none of the runtime behavior
-below has been run.
+(`./gradlew :app:lintDebug`) passes. The eight missing horizontal constraints
+in the info layouts are fixed, `ACCESS_MOCK_LOCATION` is explicitly exempted
+from the system-permission lint check because Android requires it for mock
+providers, and `NmeaParser` now uses the corresponding `ProviderProperties`
+constants. The constants are inlined so they remain safe with minSdk 14.
+Lint still reports non-fatal warnings, including the intentionally exported
+service and dependency/version recommendations that must be weighed against
+API 14 support. There is no emulator in this environment, so none of the
+runtime behavior below has been run.
 
 To verify on a device, in addition to the
 [regression checklist](baseline.md#device-verification):

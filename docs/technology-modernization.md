@@ -4,13 +4,19 @@ This document tracks the modernization of UsbGps4Droid: completed steps and
 the plan for the rest. Preserve GPS behavior throughout the migration and
 update this document as decisions are made.
 
+The tooling upgrade, AndroidX migration, and target SDK changes are complete
+in code. The CI workflow now includes lint and release builds, and the JDK 25
+test failure is fixed. Real-device regression checks and remaining lint
+warnings are still open; see the [improvements list](improvements.md) and
+the device checklists below.
+
 ## Current stack and direction
 
 | Area | Baseline | Current | Direction |
 | --- | --- | --- | --- |
 | Gradle wrapper | 4.1 | **9.9.3** (step 2) | Keep current. |
 | Android Gradle Plugin | 3.0.1 | **9.5.3** (step 2) | Keep current. |
-| JDK for building | Legacy (JDK 8) | **17+**; verified with JDK 25 (step 2) | Keep current. |
+| JDK for building | Legacy (JDK 8) | **17+**; CI tests JDK 17 and 25 | Keep current. |
 | Repositories | JCenter and Google | **Google and Maven Central**, declared in `settings.gradle` (step 2) | Done. |
 | Dependencies | `compile` configuration | **`implementation`** (step 2) | Done. |
 | Java source/target | Default (8) | **17** (step 2) | Done. |
@@ -28,8 +34,9 @@ The current configuration is in [settings.gradle](../settings.gradle),
 1. **Establish a baseline.** Record build prerequisites and test existing
    behavior on a representative device and USB GPS receiver. Identify the
    oldest Android versions that must remain supported.
-   *Status: done. See [baseline.md](baseline.md). The current app works with a
-   real USB GPS device, and the minimum Android version stays at 4.0 (API 14).*
+   *Status: done. See [baseline.md](baseline.md). The baseline app was reported
+   working with a real USB GPS device, and the minimum Android version stays at
+   4.0 (API 14).*
 2. **Upgrade build tooling.** Upgrade Gradle, AGP, and the JDK in compatible
    steps; the Android Studio AGP Upgrade Assistant may help. Replace JCenter
    and `compile`, configure the application namespace in Gradle, and review
@@ -49,10 +56,10 @@ The current configuration is in [settings.gradle](../settings.gradle),
    `Build.VERSION.SDK_INT` checks.
    *Status: done in code; device test pending. See
    [Step 4 results](#step-4-results).*
-5. **Strengthen validation.** Focused NMEA parser and SiRF utility tests run in
-   the automated CI build. Expand regression tests and complete the device
-   checks below. Migrating Java to Kotlin is optional and separate from the
-   tooling upgrade.
+5. **Strengthen validation.** Focused tests, lint, and debug and release builds
+   are configured in CI. Complete the device checks below and continue adding
+   regression tests as behavior changes. Migrating Java to Kotlin is optional
+   and separate from the tooling upgrade.
 
 Choose exact versions when the work starts, using the Android and Gradle
 compatibility requirements and any applicable app-store requirements.
@@ -87,30 +94,14 @@ keep receiving updates. Consequences:
 - Regression testing should include an old Android version as well as a
   current one.
 
-## Android behavior changes to investigate
+## Remaining Android behavior validation
 
-- **Foreground service and boot:** Review background-start restrictions and use
-  the appropriate foreground-service startup path when required. For newer
-  targets, declare the applicable foreground-service type and permissions.
-  Location permissions and boot-time foreground-service restrictions may
-  constrain automatic startup; verify the intended behavior on real devices.
-- **PendingIntent and USB permissions:** Set the appropriate mutability flag
-  for each `PendingIntent`. USB permission requests may require a mutable,
-  appropriately scoped intent; review receiver registration and export flags
-  against the target Android version.
-- **Manifest:** Review component export declarations, particularly the boot
-  receiver, and permissions for the new target.
-- **Notifications:** Handle the Android 13+ notification permission and verify
-  how the service behaves if it is denied.
-- **NMEA recording:** The current default path is `/sdcard/nmea`. Review
-  scoped-storage requirements and choose an appropriate replacement, such as
-  app-specific storage or a user-selected folder. Preserve access to recordings
-  where practical.
-- **Mock location:** Verify the test-provider implementation and mock-location
-  setup on newer Android versions. Review deprecated provider APIs and account
-  for changes such as `setTestProviderStatus` having no effect on newer devices.
-- **Root-only time synchronization:** Keep this optional and verify it
-  separately; it depends on device-specific root access.
+The code changes for foreground services, USB permissions, notifications,
+manifest exports, and scoped storage are described in [Step 4 results](#step-4-results).
+Their runtime behavior still needs the device checks listed there and in the
+[baseline checklist](baseline.md#device-verification). In particular, verify
+mock-location behavior on newer Android versions, including deprecated provider
+APIs, and separately test optional root-only time synchronization.
 
 ## Step 2 results
 
@@ -292,10 +283,8 @@ in the info layouts are fixed, `ACCESS_MOCK_LOCATION` is explicitly exempted
 from the system-permission lint check because Android requires it for mock
 providers, and `NmeaParser` now uses the corresponding `ProviderProperties`
 constants. The constants are inlined so they remain safe with minSdk 14.
-Lint still reports non-fatal warnings, including the intentionally exported
-service and dependency/version recommendations that must be weighed against
-API 14 support. There is no emulator in this environment, so none of the
-runtime behavior below has been run.
+Lint still reports non-fatal warnings; see the [warning review](#lint-warning-review).
+The runtime behavior below still needs device verification.
 
 To verify on a device, in addition to the
 [regression checklist](baseline.md#device-verification):
@@ -316,14 +305,35 @@ To verify on a device, in addition to the
 - On an old device (Android 4.x to 9), at least start the provider and record
   a track.
 
+## Lint warning review
+
+The latest `:app:lintDebug` run reports 0 errors and 52 warnings. The
+hardcoded service label and decorative-logo warnings were fixed. Remaining
+warnings include:
+
+- The exported service is intentional for external callers. Restricting it
+  would change the documented integration.
+- Connection notifications use service content intents for stop/restart.
+  Their behavior, including Android 12+ restrictions, needs device validation
+  before changing the notification interaction.
+- SDK and library update suggestions require a separate compatibility review;
+  AndroidX versions must continue supporting API 14. An older lifecycle
+  dependency also supplies obsolete lint checks which are skipped.
+- Resource, image-density, RTL-margin, and typography warnings remain for
+  incremental cleanup and visual verification.
+
 ## Validation and documentation
 
-Build with `./gradlew :app:assembleDebug` and run
-`./gradlew :app:testDebugUnitTest`. Test USB device selection
-and permissions, connection and disconnection, foreground service and boot
-startup, mock location delivery, NMEA display and recording, and SiRF
-configuration on actual hardware. Unit tests alone cannot validate those
-device interactions.
+Build with `./gradlew :app:assembleDebug :app:assembleRelease` and run
+`./gradlew :app:testDebugUnitTest :app:lintDebug`. Updating the test-only
+Robolectric dependency resolved the JDK 25 `Unsupported class file major
+version 69` failure. Tests, lint, and both APK builds passed locally on JDK 17
+and 25; the updated CI workflow is configured to test both JDK versions.
+Test USB device selection and permissions,
+connection and disconnection, foreground service and boot startup, mock
+location delivery, NMEA display and recording, and SiRF configuration on
+actual hardware. No Android device was connected for the latest check, and unit
+tests alone cannot validate those interactions.
 
 Update the [README](../README.md), the
 [app description](../fastlane/metadata/android/en-US/full_description.txt),

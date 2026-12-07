@@ -2,7 +2,8 @@
 
 This is step 1 of the [technology modernization plan](technology-modernization.md).
 It records the project's state before any toolchain or code changes, so later steps
-can be compared against it.
+can be compared against it. Build results, configuration, and test/CI status in
+this baseline are historical, not the current project state.
 
 - **Baseline commit:** `d3fb775` (version `v2.2.1`, `versionCode` 199)
 - **Recorded:** 2026-12-04
@@ -30,7 +31,7 @@ Dependencies, all declared with the removed `compile` configuration:
 
 ## Build result
 
-The project **does not build** on the current development machine.
+At the baseline, the project **did not build** on the development machine.
 
 | Check | Result |
 | --- | --- |
@@ -76,7 +77,7 @@ recording directory is `/sdcard/nmea` in [constants.xml](../app/src/main/res/val
 
 ## Device verification
 
-**Result (2026-12-04): works.** The maintainer tested the current app with a real
+**Result (2026-12-04): works.** The maintainer tested the baseline app with a real
 USB GPS device and confirmed it works. The device model, Android version, GPS
 receiver, and per-area results were not recorded.
 
@@ -94,6 +95,6 @@ record the device model, Android version, and GPS receiver used:
 | Disconnection | Service stops after the device is disconnected for too long |
 | Start on boot | Service starts after reboot when enabled |
 | GPS info screen | Readings and NMEA log update live |
-| NMEA recording | `.nmea` files are written to the configured directory |
+| NMEA recording | `.nmea` files are written to Downloads/nmea on Android 10+ or the configured directory on Android 9 and older |
 | SiRF configuration | Settings are sent to a SiRF device |
 | Time sync (root) | Device time is set from GPS time |

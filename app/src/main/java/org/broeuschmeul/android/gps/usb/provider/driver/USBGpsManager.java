@@ -872,33 +872,8 @@ public class USBGpsManager {
 
         USBGpsProviderService.ensureNotificationChannel(appContext);
 
-        Intent stopIntent = new Intent(appContext, USBGpsProviderService.class)
-                .setAction(USBGpsProviderService.ACTION_STOP_GPS_PROVIDER);
-
-        PendingIntent stopPendingIntent = PendingIntent.getService(
-                appContext,
-                0,
-                stopIntent,
-                PendingIntents.flags(PendingIntent.FLAG_CANCEL_CURRENT, false)
-        );
-
-        connectionProblemNotificationBuilder = new NotificationCompat.Builder(
-                appContext, USBGpsProviderService.NOTIFICATION_CHANNEL_ID)
-                .setContentIntent(stopPendingIntent)
-                .setSmallIcon(R.drawable.ic_stat_notify);
-
-
-        Intent restartIntent = new Intent(appContext, USBGpsProviderService.class)
-                .setAction(USBGpsProviderService.ACTION_START_GPS_PROVIDER);
-        PendingIntent restartPendingIntent = PendingIntents.foregroundService(
-                appContext, 0, restartIntent, PendingIntent.FLAG_CANCEL_CURRENT);
-
-        serviceStoppedNotificationBuilder = new NotificationCompat.Builder(
-                appContext, USBGpsProviderService.NOTIFICATION_CHANNEL_ID)
-                .setContentIntent(restartPendingIntent)
-                .setSmallIcon(R.drawable.ic_stat_notify)
-                .setContentTitle(appContext.getString(R.string.service_closed_because_connection_problem_notification_title))
-                .setContentText(appContext.getString(R.string.service_closed_because_connection_problem_notification));
+        connectionProblemNotificationBuilder = GpsConnectionNotifications.connectionProblem(appContext);
+        serviceStoppedNotificationBuilder = GpsConnectionNotifications.serviceStopped(appContext);
 
         usbManager = (UsbManager) callingService.getSystemService(Service.USB_SERVICE);
 

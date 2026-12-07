@@ -28,7 +28,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="0dp"
-                android:text="Enable usbgps service"
+                android:text="@string/enable_usbgps_service"
                 android:gravity="center_vertical"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="@id/service_start_switch"
@@ -119,6 +119,7 @@
                 android:id="@+id/app_logo"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:contentDescription="@null"
                 android:scaleType="fitXY"
                 android:layout_alignParentTop="true"
                 android:src="@mipmap/ic_launcher"
